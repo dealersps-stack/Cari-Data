@@ -21,6 +21,8 @@
   .wa{background:#25d366}.tel{background:#555}.mp{background:#ea4335}.rt{background:#1a73e8}
   small{color:#555}
   .ubah{float:right;font-size:13px;color:#1a73e8}
+  .sudah{opacity:.6;border-left:5px solid #25d366}
+  .ck{background:#f59e0b}.sdh{background:#188038}
 </style>
 </head>
 <body>
@@ -94,6 +96,18 @@ function pesanLengkap(nama){
 
 var daftarTerakhir = [], gambarFile = null;
 function namaAnda(){ return baca('nama'); }
+function tandai(i){
+  var x = daftarTerakhir[i]; if (!x || !TOKEN) return;
+  var st = x.status === 'Terkirim' ? 'Baru' : 'Terkirim';
+  x.status = st;
+  tampil(daftarTerakhir, true);
+  panggil({aksi: 'tandai', token: TOKEN, hp: x.hp, status: st}).catch(function(){});
+}
+function tandaiOtomatis(i){
+  var x = daftarTerakhir[i];
+  if (!x || x.status === 'Terkirim') return;
+  setTimeout(function(){ tandai(i); }, 400);
+}
 function ulangTampil(){ if (daftarTerakhir.length && lapisan) tampil(daftarTerakhir); }
 function sebutNama(){ var n = namaAnda(); return n ? n + ' ' : ''; }
 function simpanNama(){ simpan('nama', $('nama').value.trim().slice(0, 40)); ulangTampil(); }
@@ -252,24 +266,26 @@ function cari(){
   panggil(p).then(hasil).catch(gagal);
 }
 
-function tampil(leads){
+function tampil(leads, tanpaPeta){
   daftarTerakhir = leads;
   lapisan.clearLayers();
   var d = $('daftar');
   d.innerHTML = '';
   var titik = [];
-  leads.forEach(function(x){
+  leads.forEach(function(x, i){
     if (x.lat && x.lng) {
       L.marker([x.lat, x.lng]).addTo(lapisan)
         .bindPopup('<b>' + esc(x.nama) + '</b><br><a href="' + aman(x.rute) + '" target="_blank" rel="noopener">Rute</a>');
       titik.push([x.lat, x.lng]);
     }
     var k = document.createElement('div');
-    k.className = 'kartu';
+    var terkirim = !!TOKEN && x.status === 'Terkirim';
+    k.className = 'kartu' + (terkirim ? ' sudah' : '');
     k.innerHTML = '<b>' + esc(x.nama) + '</b><br><small>' + esc(x.kategori) + ' • ' + esc(x.alamat) + '</small>' +
       '<div class="aksi">' +
       '<a class="wa" href="' + linkWa(x.hp, pesanSingkat(x.nama)) + '" target="_blank" rel="noopener">WA</a>' +
-      '<a class="wa" href="' + linkWa(x.hp, pesanLengkap(x.nama)) + '" target="_blank" rel="noopener">WA + Promo</a>' +
+      '<a class="wa" href="' + linkWa(x.hp, pesanLengkap(x.nama)) + '" target="_blank" rel="noopener"' + (TOKEN ? ' onclick="tandaiOtomatis(' + i + ')"' : '') + '>WA + Promo</a>' +
+      (TOKEN ? '<a class="' + (terkirim ? 'sdh' : 'ck') + '" href="#" onclick="tandai(' + i + ');return false">' + (terkirim ? '\u2714 Terkirim (ketuk untuk batal)' : 'Tandai terkirim') + '</a>' : '') +
       ((gambarFile && navigator.canShare && navigator.canShare({files: [gambarFile]})) ? '<a class="wa" href="#" onclick="kirimGambar();return false">Kirim Gambar</a>' : '') +
       '<a class="tel" href="tel:+' + esc(x.hp) + '">Telepon</a>' +
       '<a class="mp" href="' + aman(x.maps) + '" target="_blank" rel="noopener">Maps</a>' +
@@ -277,9 +293,10 @@ function tampil(leads){
       '</div>';
     d.appendChild(k);
   });
-  if (titik.length) peta.fitBounds(titik, {padding: [20, 20]});
+  if (titik.length && !tanpaPeta) peta.fitBounds(titik, {padding: [20, 20]});
   setTimeout(function(){ peta.invalidateSize(); }, 300);
-  $('info').textContent = leads.length ? leads.length + ' lead' : 'Tidak ada hasil. Coba kata kunci atau lokasi lain.';
+  var n = 0; if (TOKEN) leads.forEach(function(y){ if (y.status === 'Terkirim') n++; });
+  $('info').textContent = leads.length ? leads.length + ' lead' + (TOKEN ? ' \u2022 ' + n + ' terkirim' : '') : 'Tidak ada hasil. Coba kata kunci atau lokasi lain.';
 }
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
